@@ -54,7 +54,7 @@ def run_agent(prompt: str, namespace: str) -> str:
         if memory is not None:
             memory.add([{"role": "user", "content": state["prompt"]},
                         {"role": "assistant", "content": state["result"]}], user_id=state["namespace"])
-        return {}
+        return {"result": state["result"]}
 
     graph = StateGraph(State)
     for name, node in (("recall", recall), ("execute", execute), ("remember", remember)):

@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { createClient, type Session } from '@supabase/supabase-js';
 
 type Project = { id: string; organization_id: string; name: string };
@@ -20,6 +20,7 @@ function path(p: Project) { return `/v1/organizations/${p.organization_id}/proje
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
+  const previousUser = useRef<string | undefined>(undefined);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -31,18 +32,23 @@ export default function Home() {
   const [refresh, setRefresh] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const token = session?.access_token;
-  const userId = session?.user.id;
   const project = projects.find(p => p.id === selected);
   useEffect(() => {
     if (!auth) { setReady(true); return; }
-    const {data: {subscription}} = auth.auth.onAuthStateChange((_event, s) => { setSession(s); setReady(true); });
+    const {data: {subscription}} = auth.auth.onAuthStateChange((_event, s) => {
+      if (previousUser.current !== s?.user.id) {
+        previousUser.current = s?.user.id;
+        setProjects([]); setSelected(''); setHistory([]); setPrompt(''); setError('');
+      }
+      setSession(s); setReady(true);
+    });
     return () => subscription.unsubscribe();
   }, []);
-  useEffect(() => { setProjects([]); setSelected(''); setHistory([]); setPrompt(''); setError(''); }, [userId]);
   useEffect(() => {
     if (!token) return;
     const controller = new AbortController();
     call<Project[]>('/v1/projects', token, controller.signal).then(items => {
+      if (controller.signal.aborted) return;
       setProjects(items); setSelected(previous => items.some(p => p.id === previous) ? previous : items[0]?.id || '');
     }).catch(e => { if (!controller.signal.aborted) setError(String(e.message)); });
     return () => controller.abort();
@@ -51,7 +57,7 @@ export default function Home() {
     setHistory([]);
     if (!token || !project) return;
     const controller = new AbortController();
-    call<Execution[]>(path(project), token, controller.signal).then(setHistory)
+    call<Execution[]>(path(project), token, controller.signal).then(items => { if (!controller.signal.aborted) setHistory(items); })
       .catch(e => { if (!controller.signal.aborted) setError(String(e.message)); });
     return () => controller.abort();
   }, [token, project, refresh]);
