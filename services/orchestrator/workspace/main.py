@@ -7,10 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
 from .agent import run_agent, memory_namespace
+from .memory import MemoryInput, recall_project
 
 app = FastAPI(title="NøüS Workspace", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("WEB_ORIGIN", "http://localhost:3000")],
-                   allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+                   allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 bearer = HTTPBearer(auto_error=False)
 
 
@@ -56,6 +57,7 @@ def project_access(org: UUID, project: UUID, principal):
 
 class Submission(BaseModel):
     prompt: str = Field(min_length=1, max_length=12000)
+    use_memory: bool = False
 
 
 @app.get("/health")
@@ -77,6 +79,53 @@ def history(org: UUID, project: UUID, principal=Depends(identity)):
         "select": "id,prompt,status,result,error,created_at,finished_at", "order": "created_at.desc", "limit": 50}))
 
 
+MEMORY_FIELDS = "id,organization_id,project_id,created_by,scope,kind,content,source,created_at"
+MEMORY_PATH = "/v1/organizations/{org}/projects/{project}/memories"
+
+
+def memory_rows(org, project, token, shared_only=False):
+    params = {"organization_id": f"eq.{org}", "project_id": f"eq.{project}",
+              "select": MEMORY_FIELDS, "order": "created_at.desc,id.asc", "limit": 100}
+    if shared_only:
+        params["scope"] = "eq.project"
+    return rows(request("GET", "/rest/v1/memory_items", token=token, params=params))
+
+
+@app.get(MEMORY_PATH)
+def list_memories(org: UUID, project: UUID, principal=Depends(identity)):
+    project_access(org, project, principal)
+    return memory_rows(org, project, principal[1])
+
+
+@app.post(MEMORY_PATH, status_code=201)
+def create_memory(org: UUID, project: UUID, memory: MemoryInput, principal=Depends(identity)):
+    project_access(org, project, principal)
+    if not memory.content.strip():
+        raise HTTPException(422, "Memory must not be blank")
+    data = {"organization_id": str(org), "project_id": str(project),
+            "content": memory.content.strip(), "kind": memory.kind, "scope": memory.scope}
+    response = request("POST", "/rest/v1/memory_items", token=principal[1],
+                       headers={"Prefer": "return=representation"}, json=data)
+    if response.status_code in (401, 403):
+        raise HTTPException(404, "Project not found")
+    created = rows(response)
+    if len(created) != 1:
+        raise HTTPException(502, "Memory persistence failed")
+    return created[0]
+
+
+@app.delete(MEMORY_PATH + "/{memory_id}")
+def delete_memory(org: UUID, project: UUID, memory_id: UUID, principal=Depends(identity)):
+    project_access(org, project, principal)
+    response = request("DELETE", "/rest/v1/memory_items", token=principal[1],
+                       params={"id": f"eq.{memory_id}", "organization_id": f"eq.{org}",
+                               "project_id": f"eq.{project}", "created_by": f"eq.{principal[0]}"},
+                       headers={"Prefer": "return=representation"})
+    if len(rows(response)) != 1:
+        raise HTTPException(404, "Memory not found")
+    return {"deleted": True}
+
+
 @app.post("/v1/organizations/{org}/projects/{project}/executions", status_code=201)
 def execute(org: UUID, project: UUID, submission: Submission, principal=Depends(identity)):
     user, _ = principal
@@ -90,7 +139,14 @@ def execute(org: UUID, project: UUID, submission: Submission, principal=Depends(
         raise HTTPException(404, "Project not found")
     execution_id = str(UUID(created[0]["id"]))
     try:
-        output = run_agent(prompt, memory_namespace(str(org), str(project), user))
+        namespace = memory_namespace(str(org), str(project), user)
+        if submission.use_memory:
+            project_access(org, project, principal)
+            candidates = memory_rows(org, project, principal[1], shared_only=True)
+            context = recall_project(candidates, prompt, str(org), str(project))
+            output = run_agent(prompt, namespace, context)
+        else:
+            output = run_agent(prompt, namespace)
         update = {"status": "completed", "result": output}
     except Exception:
         update = {"status": "failed", "error": "Agent execution failed"}
