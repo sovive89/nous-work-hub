@@ -1,0 +1,33 @@
+services:
+  orchestrator:
+    build: ../services/orchestrator
+    ports:
+      - '127.0.0.1:8000:8000'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?Configure SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Configure SUPABASE_ANON_KEY}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?Configure SUPABASE_SERVICE_ROLE_KEY}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      AGENT_MODE: ${AGENT_MODE:-demo}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      MEMORY_ENABLED: ${MEMORY_ENABLED:-false}
+      MEM0_API_KEY: ${MEM0_API_KEY:-}
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://localhost:8000/health", timeout=3)']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+  web:
+    build: ../apps/web
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?Configure NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?Configure SUPABASE_ANON_KEY}
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    depends_on:
+      orchestrator:
+        condition: service_healthy
