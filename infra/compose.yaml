@@ -14,7 +14,6 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-}
       MEMORY_ENABLED: ${MEMORY_ENABLED:-false}
-      MEM0_API_KEY: ${MEM0_API_KEY:-}
     healthcheck:
       test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://localhost:8000/health", timeout=3)']
       interval: 10s

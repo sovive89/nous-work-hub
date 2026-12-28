@@ -6,16 +6,16 @@ Nova camada de aplicação, independente do CLI `nous_dev` que já existe no rep
 
 ```
 apps/web                 Next.js / TS / Tailwind / Supabase Auth
-services/orchestrator    FastAPI / LangGraph / Mem0 opcional
+services/orchestrator    FastAPI / LangGraph / Memory Mesh
 supabase/migrations      Postgres: organizações, membros, projetos, execuções
 supabase/tests           teste SQL de RLS e RPC
 infra                    Compose de desenvolvimento
 .github/workflows        CI de API e web
 ```
 
-Fluxo: navegador autentica via Supabase → envia JWT ao FastAPI → FastAPI valida o token com `/auth/v1/user` → consulta projeto com JWT/RLS → RPC privilegiada verifica a associação e cria a execução → grafo recall/execute/remember → grava estado final → verifica acesso antes de responder. O histórico usa exclusivamente o JWT do usuário. A chave de serviço fica no backend.
+Fluxo: navegador autentica via Supabase → envia JWT ao FastAPI → FastAPI valida o token com `/auth/v1/user` → consulta projeto com JWT/RLS → RPC privilegiada verifica a associação e cria a execução → grafo recall/execute → grava estado final → verifica acesso antes de responder. O histórico usa exclusivamente o JWT do usuário. A chave de serviço fica no backend.
 
-Cada membro precisa estar vinculado à organização e ao projeto. Ser proprietário da organização não concede automaticamente acesso a todos os projetos. O histórico é compartilhado entre membros do projeto; memória é privada por organização + projeto + usuário. O backend gera o namespace a partir de IDs validados. Não há ferramentas de terminal, acesso a arquivos ou ações externas no agente. A operação é síncrona, sem fila ou retry automático. O modo demo é explicitamente identificado e não usa IA.
+Cada membro precisa estar vinculado à organização e ao projeto. Ser proprietário da organização não concede automaticamente acesso a todos os projetos. O histórico é compartilhado entre membros do projeto; memória pode ser privada ou compartilhada dentro do projeto (ver MEMORY_MESH.md). O backend gera o namespace a partir de IDs validados. Não há ferramentas de terminal, acesso a arquivos ou ações externas no agente. A operação é síncrona, sem fila ou retry automático. O modo demo é explicitamente identificado e não usa IA.
 
 ## Instalação (desenvolvimento)
 
@@ -47,7 +47,7 @@ commit;
 
 ### Provedor e memória
 
-Por padrão, `AGENT_MODE=demo` e `MEMORY_ENABLED=false`: nenhuma chamada ao OpenAI/Mem0. Para respostas reais, configure `AGENT_MODE=openai`, `OPENAI_API_KEY` e `OPENAI_MODEL` (modelo com Chat Completions habilitado na conta). Para usar Mem0 hospedado, configure `MEMORY_ENABLED=true` e `MEM0_API_KEY`. Isso envia conteúdo de solicitações e respostas ao fornecedor de memória; habilite apenas com autorização e política de retenção adequada. A integração não foi testada contra a API real. Não há Memory Mesh nem armazenamento vetorial local neste MVP. O Mem0 poderá extrair memórias de forma assíncrona; a disponibilidade imediata não é garantida.
+Por padrão, `AGENT_MODE=demo`: nenhuma chamada ao OpenAI/Mem0. Para respostas reais, configure `AGENT_MODE=openai`, `OPENAI_API_KEY` e `OPENAI_MODEL` (modelo com Chat Completions habilitado na conta). A Memory Mesh v0.1 usa PostgreSQL como registro canônico, com publicação e recuperação explícitas. Consulte [MEMORY_MESH.md](MEMORY_MESH.md). A integração automática legada de Mem0 foi desativada neste serviço. Deixe `MEMORY_ENABLED=false`.
 
 ### Testes
 
