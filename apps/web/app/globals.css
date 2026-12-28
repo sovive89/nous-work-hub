@@ -1,0 +1,7 @@
+@import "tailwindcss";
+:root { color-scheme: dark; }
+body { background: radial-gradient(ellipse at 35% 0%, #182c47, #080d16 65%); color: #e5edf7; min-height: 100vh; font-family: system-ui, sans-serif; }
+.panel { background: #17233799; backdrop-filter: blur(12px); border-radius: 18px; padding: 24px; }
+input, textarea, select { width: 100%; border: 1px solid #34445a; background: #0a1423; padding: 12px; border-radius: 8px; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
